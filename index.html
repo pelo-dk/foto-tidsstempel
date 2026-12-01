@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Foto-tidsstempel v5.5 (prototype)</title>
+<title>Foto-tidsstempel v5.6 (prototype)</title>
 <style>
 :root{--bg:#fff;--fg:#1c1c1e;--mut:#6b7280;--card:#f2f4f8;--acc:#1f3a5f;--ok:#17653a;--bad:#a12a2a}
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--fg:#eceff4;--mut:#9aa4b2;--card:#1c222b;--acc:#7fb0ff;--ok:#6fd49a;--bad:#ff8a8a}}
@@ -21,7 +21,7 @@ pre{max-height:220px;overflow:auto;font-size:.78rem;white-space:pre-wrap;margin:
 </style>
 </head>
 <body>
-<h1>Foto-tidsstempel v5.5</h1>
+<h1>Foto-tidsstempel v5.6</h1>
 <p class="mut">Prototype. Filerne forlader aldrig enheden. Kun hashen (et fingeraftryk) sendes til en OpenTimestamps-kalenderserver.</p>
 
 <div class="card">
@@ -359,6 +359,7 @@ async function upgradeOts(old){
   return {state:'done',bytes:nu,block:rdVar(bt[0].data,0)[0]};
 }
 const exists=async(d,n)=>{try{await d.getFileHandle(n);return true}catch(e){return false}};
+const dirExists=async(d,n)=>{try{await d.getDirectoryHandle(n);return true}catch(e){return false}};
 const readB=async(d,n)=>new Uint8Array(await(await(await d.getFileHandle(n)).getFile()).arrayBuffer());
 async function writeNew(d,n,b){
   if(await exists(d,n))throw new Error('findes allerede: '+n);
@@ -548,7 +549,7 @@ async function makePackage(it,pkgRoot,logs,dry,allowNo){
   if(!bt.length)return {state:'foreløbig'};
   const height=rdVar(bt[0].data,0)[0];
   const pn=it.path.replace(/\//g,'__');
-  if(await exists(pkgRoot,pn))return {state:'findes',height,blk:null,chk:'',pn,gap:''};
+  if(await dirExists(pkgRoot,pn))return {state:'findes',height,blk:null,chk:'',pn,gap:''};
   let blk=null,chk='ikke udført',gap='';
   try{
     blk=await getBlock(height);
