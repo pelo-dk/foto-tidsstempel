@@ -1,43 +1,649 @@
 <!DOCTYPE html>
-<html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Foto-copyright v0.1 (prototype)</title>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foto-tidsstempel v5.7 (prototype)</title>
 <style>
-body{font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:920px;margin:24px auto;padding:0 16px;color:#1d1d1f;line-height:1.45}
-h1{font-size:26px}h2{font-size:18px;margin-top:28px}
-input[type=text]{width:100%;max-width:640px;padding:8px;font-size:16px;box-sizing:border-box}
-button{font-size:15px;padding:8px 14px;margin:4px 6px 4px 0;cursor:pointer}button:disabled{opacity:.45;cursor:default}
-table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px}th,td{border:1px solid #c9ced6;padding:5px 7px;text-align:left;vertical-align:top}th{background:#1f3a5f;color:#fff}
-.ok{color:#1b6e3a;font-weight:600}.bad{color:#b3261e;font-weight:600}
-.warn{background:#fff6e0;border:1px solid #d9a400;padding:10px 12px;border-radius:4px;margin:12px 0}
-pre{background:#f3f5f8;border:1px solid #c9ced6;padding:10px;max-height:340px;overflow:auto;white-space:pre-wrap;font-size:12.5px}
-small,.note{color:#555}
-</style></head><body>
-<h1>Foto-copyright v0.1</h1>
-<p>Prototype. Filerne forlader aldrig din computer. Programmet laver en <b>ny kopi</b> af hver HEIC-fil med en copyright-tekst i EXIF-feltet <i>Copyright</i>. Originalen røres ikke, og kopien får en ny SHA-256.</p>
-<div class="warn"><b>Husk rækkefølgen:</b> Et tidsstempel gælder kun den uændrede fil. Stempl kameraoriginalen først (foto-tidsstempel), og lav copyright-kopien bagefter. Kopien skal stemples for sig, hvis den skal have et eget tidsstempel.</div>
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#6b7280;--card:#f2f4f8;--acc:#1f3a5f;--ok:#17653a;--bad:#a12a2a}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--fg:#eceff4;--mut:#9aa4b2;--card:#1c222b;--acc:#7fb0ff;--ok:#6fd49a;--bad:#ff8a8a}}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,Helvetica,Arial,sans-serif;max-width:680px;margin:auto}
+h1{font-size:1.3rem;margin:.2em 0}h2{font-size:1.05rem;margin:0 0 .5em}
+.card{background:var(--card);border-radius:12px;padding:14px;margin:14px 0}
+.mut{color:var(--mut);font-size:.85rem}
+button,a.btn{display:inline-block;background:var(--acc);color:var(--bg);border:0;border-radius:10px;padding:11px 16px;font-size:1rem;margin:8px 8px 0 0;text-decoration:none}
+button:disabled{opacity:.4}
+input[type=file]{width:100%;margin:6px 0}
+code{word-break:break-all;font-size:.8rem;display:block;margin:6px 0}
+pre{max-height:220px;overflow:auto;font-size:.78rem;white-space:pre-wrap;margin:8px 0 0}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+</style>
+</head>
+<body>
+<h1>Foto-tidsstempel v5.7</h1>
+<p class="mut">Prototype. Filerne forlader aldrig enheden. Kun hashen (et fingeraftryk) sendes til en OpenTimestamps-kalenderserver.</p>
 
-<h2>1. Din tekst</h2>
-<label for="tekst"><b>Min tekst</b> <small>(den sidst brugte tekst huskes til næste gang)</small></label><br>
-<input id="tekst" type="text" placeholder="fx dit navn eller din e-mailadresse" autocomplete="off">
-<p><label><input type="checkbox" id="ascii"> Brug (c) i stedet for &copy; (ren ASCII, læses rigtigt i alle programmer)</label>
-<button id="glem" type="button">Glem husket tekst</button></p>
-<p class="note">Format: [&copy;] [Min tekst] [dato] [klokkeslæt] [antal timer siden eksponering] timer. Dato og klokkeslæt er computerens ur i det øjeblik, kopien laves. Timerne er forskellen til optagetidspunktet (DateTimeOriginal med tidszone) i filen.</p>
-<p><b id="forhaand">Eksempel:</b></p>
+<div class="card">
+<h2>1. Opret tidsstempel (én fil)</h2>
+<input type="file" id="f1">
+<code id="h1"></code>
+<button id="go" disabled>Opret tidsstempel</button>
+<div id="out1"></div>
+</div>
 
-<h2>2. Vælg HEIC-filer</h2>
-<button id="vaelg" type="button">Vælg HEIC-filer</button>
-<input type="file" id="fil" multiple accept=".heic,.heif,image/heic,image/heif" hidden>
-<table id="tbl"><thead><tr><th>Fil</th><th>Størrelse</th><th>Optaget (EXIF)</th><th>Timer siden</th><th>GPS</th><th>Nuværende copyright</th><th>Status</th></tr></thead><tbody></tbody></table>
-
-<h2>3. Skriv og gem kopier</h2>
-<button id="mappe" type="button">Vælg gemmemappe</button> <span id="mappenavn" class="note"></span><br>
-<button id="skriv" type="button" disabled>Skriv copyright og gem kopier</button>
-<button id="csv" type="button" disabled>Hent log (CSV)</button>
-<p class="note">Kopierne hedder <i>filnavn_med_copyright.HEIC</i>. Eksisterende filer overskrives aldrig (der tilføjes et nummer). Egenkontrollen sammenligner kopien med originalen, læser teksten tilbage og tjekker billeddata, GPS og optagetid.</p>
+<div class="card">
+<h2>1b. Mappe eller flere filer (PC)</h2>
+<p class="mut">Hver fil får sin egen kvittering, navngivet filnavn.ots. Undermapper medtages. Filer, der allerede har en .ots-fil, springes over. Filerne behandles én ad gangen.</p>
+<label><input type="checkbox" id="onlyMedia" checked> Kun billeder og PDF (fjern fluebenet for alle filer)</label><br>
+<button id="dirBtn">Vælg mappe (gem .ots ved siden af filerne)</button>
+<p class="mut" id="dirNote">Kræver en Chromium-baseret browser på PC (Chrome, Edge, Avast Secure Browser m.fl.). Vælg en undermappe og ikke selve Dokumenter eller Overførsler, som browseren kan afvise.</p>
+<p class="mut">Alternativt som ZIP (alle browsere på PC):</p>
+<input type="file" id="fm" multiple>
+<input type="file" id="fd" webkitdirectory multiple>
+<button id="stopBtn" disabled>Stop</button>
+<div id="prog" class="mut"></div>
 <pre id="log"></pre>
-<p class="note">Kendt begrænsning i v0.1: Programmet skriver kun i HEIC-filer, hvor mediedata ligger sidst (som på iPhone). Andre filer afvises uden at blive ændret. &copy; gemmes som UTF-8, som ExifTool og de fleste fotoprogrammer forventer, men enkelte programmer (fx Pillow) viser det som &Acirc;&copy;. Brug i så fald (c).</p>
+<div id="zipOut"></div>
+</div>
+
+<div class="card">
+<h2>2. Kontrollér (modtagerens trin)</h2>
+<p class="mut">Vælg originalfilen og den tilhørende .ots-fil.</p>
+<input type="file" id="f2">
+<input type="file" id="f3" accept=".ots">
+<button id="chk" disabled>Kontrollér</button>
+<div id="out2"></div>
+</div>
+
+<div class="card">
+<h2>3. Kontrollér en hel mappe (PC)</h2>
+<p class="mut">Vælg en mappe. Programmet finder hver fil med en .ots-fil ved siden af (filnavn.ots), beregner hashen og kontrollerer den. Undermapper medtages. Intet gemmes i mappen, og intet uploades, selv om browseren spørger om upload.</p>
+<input type="file" id="fv" webkitdirectory multiple>
+<button id="stop3" disabled>Stop</button>
+<div id="prog3" class="mut"></div>
+<pre id="log3"></pre>
+<div id="out3"></div>
+</div>
+
+<div class="card" id="c4">
+<h2>4. Opgradér mappe til Bitcoin (PC)</h2>
+<p class="mut">Spørger kalenderserveren om hver foreløbig .ots-fil og gemmer den færdige som filnavn.ots. Den foreløbige flyttes til undermappen _foreløbige. Intet overskrives. Er filen allerede opgraderet, kopieres den opgraderede .ots stadig til kopimappen, hvis den mangler dér. Mangler originalerne i kopimappen, kan programmet kopiere dem (kun nye filer, hash-kontrolleret). Kræver en Chromium-baseret browser.</p>
+<button id="wBtn">Vælg arbejdsmappe</button> <span id="wName" class="mut"></span><br>
+<button id="cBtn">Vælg kopimappe (valgfri)</button> <span id="cName" class="mut"></span><br>
+<label><input type="checkbox" id="cpOrig" checked> Kopiér manglende originaler til kopimappen (hash-kontrolleret)</label><br>
+<label><input type="checkbox" id="dry" checked> Prøvekørsel (skriv ingen filer)</label><br>
+<button id="upBtn" disabled>Opgradér</button>
+<button id="stop4" disabled>Stop</button>
+<div id="prog4" class="mut"></div>
+<pre id="log4"></pre>
+<div id="out4"></div>
+</div>
+
+<div class="card" id="c5">
+<h2>5. Bevispakker (PC)</h2>
+<p class="mut">Laver en mappe pr. opgraderet fil i en tredje mappe: en kontrolleret kopi af originalen, den opgraderede .ots og BEVIS.txt med blokhøjde og tid (slået op på mempool.space eller blockstream.info). Programmet kontrollerer også, at beviset passer til blokkens merkle root. Intet flyttes eller overskrives.</p>
+<button id="pwBtn">Vælg arbejdsmappe</button> <span id="pwName" class="mut"></span><br>
+<button id="ppBtn">Vælg pakkemappe</button> <span id="ppName" class="mut"></span><br>
+<label><input type="checkbox" id="dry5" checked> Prøvekørsel (skriv ingen filer)</label><br>
+<label><input type="checkbox" id="noLk"> Opret pakker også uden bloktid (ikke anbefalet)</label><br>
+<button id="lkBtn">Test blokopslag</button>
+<button id="pkBtn" disabled>Lav pakker</button>
+<button id="stop5" disabled>Stop</button>
+<div id="prog5" class="mut"></div>
+<pre id="log5"></pre>
+<div id="out5"></div>
+</div>
+
+<div class="card" id="c6">
+<h2>6. Copyright i HEIC-kopier (PC)</h2>
+<p class="mut">Laver en ny kopi af hver HEIC-fil i en mappe med en copyright-tekst i EXIF-feltet Copyright. Undermapper medtages. Originalen røres ikke, og kopien får en ny SHA-256. Stempl originalerne først (afsnit 1b). Copyright-kopierne skal stemples for sig, hvis de skal have et eget tidsstempel. Format: © [Min tekst] [dato] [klokkeslæt] [timer siden eksponering] timer. Dato og klokkeslæt er computerens ur, og timerne er forskellen til optagetidspunktet i filen.</p>
+<label>Min tekst <span class="mut">(den sidst brugte tekst huskes til næste gang)</span><br>
+<input type="text" id="cpTekst" placeholder="fx dit navn eller din e-mailadresse" autocomplete="off" style="width:100%;padding:8px;font-size:1rem;margin:6px 0"></label>
+<label><input type="checkbox" id="cpAscii"> Brug (c) i stedet for © (ren ASCII, læses rigtigt i alle programmer)</label> <button id="cpGlem">Glem husket tekst</button>
+<p class="mut" id="cpForh"></p>
+<button id="cpVaelg">Vælg HEIC-fil Mappe</button> <span id="cpVName" class="mut"></span><br>
+<button id="cpGem">Vælg gemmemappe</button> <span id="cpGName" class="mut"></span><br>
+<label><input type="checkbox" id="cpDry" checked> Prøvekørsel (skriv ingen filer)</label><br>
+<button id="cpGo" disabled>Skriv copyright</button>
+<button id="cpStop" disabled>Stop</button>
+<div id="cpProg" class="mut"></div>
+<pre id="cpLog"></pre>
+<div id="cpOut"></div>
+</div>
+
+<p class="mut">Selve Bitcoin-blokken bekræftes på opentimestamps.org (Stamp &amp; Verify: vælg .ots-filen først og derefter originalen) eller med <code style="display:inline">ots verify</code>.</p>
+
 <script>
-// ==== KERNE START
+const $=id=>document.getElementById(id);
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const cat=(...a)=>{const o=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let p=0;for(const x of a){o.set(x,p);p+=x.length}return o};
+const sha=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b));
+const MAGIC=Uint8Array.of(0,0x4f,0x70,0x65,0x6e,0x54,0x69,0x6d,0x65,0x73,0x74,0x61,0x6d,0x70,0x73,0,0,0x50,0x72,0x6f,0x6f,0x66,0,0xbf,0x89,0xe2,0xe8,0x84,0xe8,0x92,0x94);
+const BTC=[0x05,0x88,0x96,0x0d,0x73,0xd7,0x19,0x01], PEND=[0x83,0xdf,0xe3,0x0d,0x2e,0xf9,0x0c,0x8e];
+const CALS=['https://alice.btc.calendar.opentimestamps.org','https://bob.btc.calendar.opentimestamps.org','https://finney.calendar.eternitywall.com'];
+const err2txt=e=>e.errors?e.errors.map(x=>x.message).join(', '):e.message;
+function show(el,t,cls){el.innerHTML='';const p=document.createElement('p');if(cls)p.className=cls;p.textContent=t;el.appendChild(p)}
+
+/* Opretter kvittering: .ots = magic + version 1 + SHA-256 + hash + append(nonce) + SHA-256 + kalenderens svar */
+async function stampDigest(digest){
+  const nonce=crypto.getRandomValues(new Uint8Array(16));
+  const root=await sha(cat(digest,nonce));
+  const tryCal=async u=>{
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);
+    try{
+      const r=await fetch(u+'/digest',{method:'POST',body:root,signal:c.signal,
+        headers:{'Accept':'application/vnd.opentimestamps.v1','Content-Type':'application/x-www-form-urlencoded'}});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return {u,frag:new Uint8Array(await r.arrayBuffer())};
+    }finally{clearTimeout(t)}
+  };
+  const res=await Promise.any(CALS.map(tryCal));
+  return {ots:cat(MAGIC,Uint8Array.of(1,8),digest,Uint8Array.of(0xf0,16),nonce,Uint8Array.of(8),res.frag),cal:res.u.replace('https://','')};
+}
+
+/* ---- Én fil ---- */
+let digest=null,file1=null;
+$('f1').onchange=async e=>{
+  file1=e.target.files[0];$('go').disabled=true;$('out1').innerHTML='';
+  if(!file1)return;
+  $('h1').textContent='Beregner hash...';
+  digest=await sha(await file1.arrayBuffer());
+  $('h1').textContent='SHA-256: '+hex(digest);
+  $('go').disabled=false;
+};
+$('go').onclick=async()=>{
+  const out=$('out1');$('go').disabled=true;show(out,'Kontakter kalenderserver...');
+  try{
+    const r=await stampDigest(digest);
+    out.innerHTML='';
+    const p=document.createElement('p');p.className='ok';
+    p.textContent='Foreløbigt tidsstempel oprettet via '+r.cal+' ('+new Date().toLocaleString('da-DK')+'). Gem .ots-filen sammen med originalen. Efter nogle timer skal den opgraderes, før den kan kontrolleres uden kalenderserveren.';
+    out.appendChild(p);
+    const a=document.createElement('a');a.className='btn';a.textContent='Hent '+file1.name+'.ots';
+    a.href=URL.createObjectURL(new Blob([r.ots],{type:'application/octet-stream'}));a.download=file1.name+'.ots';
+    out.appendChild(a);
+  }catch(err){show(out,'Kunne ikke oprette tidsstempel: '+err2txt(err)+'. Hashen ovenfor er stadig gyldig.','bad')}
+  $('go').disabled=false;
+};
+
+/* ---- Mappe / flere filer ---- */
+/*ZIP*/
+const crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc=b=>{let c=-1;for(let i=0;i<b.length;i++)c=crcT[(c^b[i])&255]^(c>>>8);return (c^-1)>>>0};
+function zip(files){
+  const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  const u16=n=>Uint8Array.of(n&255,(n>>8)&255),u32=n=>Uint8Array.of(n&255,(n>>8)&255,(n>>16)&255,(n>>>24)&255);
+  for(const f of files){
+    const nm=enc.encode(f.name),c=crc(f.data),sz=f.data.length;
+    const lh=cat(u32(0x04034b50),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),u32(c),u32(sz),u32(sz),u16(nm.length),u16(0),nm);
+    parts.push(lh,f.data);
+    cd.push(cat(u32(0x02014b50),u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),u32(c),u32(sz),u32(sz),u16(nm.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(off),nm));
+    off+=lh.length+sz;
+  }
+  const cds=cat(...cd);
+  return cat(...parts,cds,cat(u32(0x06054b50),u16(0),u16(0),u16(files.length),u16(files.length),u32(cds.length),u32(off),u16(0)));
+}
+/*ENDZIP*/
+const SKIPN=/(^|\/)(_foreløbige\/|BEVIS\.txt$|(tidsstempel|opgradering|kontrol|pakke|copyright)-log-[^\/]*\.csv$)|\.ots$/i;
+const MEDIA=/\.(jpe?g|heic|heif|png|tiff?|gif|webp|dng|pdf)$/i,MAXB=1e9;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const tsn=()=>new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+const csv=rs=>'\ufeff'+['sti;størrelse;sha256;tidspunkt;kalender;status',...rs.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';'))].join('\r\n');
+let stopFlag=false;
+const say=t=>{$('log').textContent+=t+'\n';$('log').scrollTop=$('log').scrollHeight};
+const busy=b=>{['dirBtn','fm','fd'].forEach(i=>$(i).disabled=b);$('stopBtn').disabled=!b};
+$('stopBtn').onclick=()=>{stopFlag=true};
+
+async function run(items,zipMode){
+  stopFlag=false;$('log').textContent='';$('zipOut').innerHTML='';busy(true);
+  const rows=[],zf=[];let seen=0,ok=0,skip=0,bad=0,skipT=0;
+  for await(const it of items){
+    if(stopFlag){say('Stoppet af brugeren.');break}
+    if(SKIPN.test(it.path))continue;
+    if($('onlyMedia').checked&&!MEDIA.test(it.path)){skipT++;rows.push([it.path,'','','','','sprunget over: filtype']);say('Sprunget over (filtype): '+it.path);continue}
+    seen++;$('prog').textContent='Behandler fil nr. '+seen+': '+it.path;
+    try{
+      if(!zipMode&&await it.exists()){skip++;say('Sprunget over (har .ots): '+it.path);continue}
+      const f=await it.file();
+      if(f.size>MAXB){skip++;say('Sprunget over (over 1 GB): '+it.path);continue}
+      const d=await sha(await f.arrayBuffer());
+      const r=await stampDigest(d);
+      if(zipMode)zf.push({name:it.path+'.ots',data:r.ots});else await it.write(r.ots);
+      ok++;rows.push([it.path,f.size,hex(d),new Date().toISOString(),r.cal,'OK']);say('OK: '+it.path);
+      await sleep(300);
+    }catch(e){bad++;rows.push([it.path,'','','','','FEJL: '+err2txt(e)]);say('FEJL: '+it.path+' ('+err2txt(e)+')')}
+  }
+  $('prog').textContent='Færdig: '+ok+' tidsstemplet, '+skip+' sprunget over, '+skipT+' sprunget over (filtype), '+bad+' fejl.';
+  busy(false);
+  return {rows,zf};
+}
+
+if(!window.showDirectoryPicker){$('dirBtn').style.display='none';$('dirNote').textContent='Din browser kan ikke gemme direkte i mapper. Brug ZIP-valgene nedenfor.'}
+$('dirBtn').onclick=async()=>{
+  let root;try{root=await showDirectoryPicker({mode:'readwrite'})}catch(e){return}
+  async function* walk(d,p=''){
+    for await(const [nm,h] of d.entries()){
+      if(h.kind==='directory')yield* walk(h,p+nm+'/');
+      else yield {path:p+nm,file:()=>h.getFile(),
+        exists:async()=>{try{await d.getFileHandle(nm+'.ots');return true}catch(e){return false}},
+        write:async b=>{const w=await(await d.getFileHandle(nm+'.ots',{create:true})).createWritable();await w.write(b);await w.close()}};
+    }
+  }
+  const res=await run(walk(root),false);
+  if(res.rows.length){
+    try{const w=await(await root.getFileHandle('tidsstempel-log-'+tsn()+'.csv',{create:true})).createWritable();await w.write(csv(res.rows));await w.close();say('Log gemt i mappen.')}
+    catch(e){say('Kunne ikke gemme log: '+e.message)}
+  }
+};
+async function* fromList(fl){for(const f of fl)yield {path:f.webkitRelativePath||f.name,file:async()=>f}}
+async function zipRun(fl){
+  const res=await run(fromList(fl),true);
+  if(!res.rows.length)return;
+  const files=[...res.zf,{name:'tidsstempel-log.csv',data:new TextEncoder().encode(csv(res.rows))}];
+  const a=document.createElement('a');a.className='btn';a.textContent='Hent ZIP ('+res.zf.length+' .ots-filer og log)';
+  a.href=URL.createObjectURL(new Blob([zip(files)],{type:'application/zip'}));a.download='tidsstempel-'+tsn()+'.zip';
+  $('zipOut').appendChild(a);
+}
+$('fm').onchange=e=>zipRun([...e.target.files]);
+$('fd').onchange=e=>zipRun([...e.target.files]);
+
+/* ---- Kontrol ---- */
+const find=(o,t)=>{for(let i=65;i<=o.length-t.length;i++){if(t.every((v,j)=>o[i+j]===v))return i}return -1};
+/*INSPECT*/
+function inspect(o,h){
+  if(!MAGIC.every((v,i)=>o[i]===v))return {s:'ugyldig'};
+  if(o[31]!==1||o[32]!==8)return {s:'ukendt'};
+  if(hex(o.slice(33,65))!==hex(h))return {s:'matcher ikke'};
+  const bi=find(o,BTC);
+  if(bi>=0){let p=bi+9,sh=0,n=0;while(p<o.length){const b=o[p++];n+=(b&0x7f)*Math.pow(2,sh);sh+=7;if(!(b&0x80))break}return {s:'bitcoin',n}}
+  return {s:find(o,PEND)>=0?'foreløbig':'ingen attestation'};
+}
+/*ENDINSPECT*/
+const ready=()=>{$('chk').disabled=!($('f2').files[0]&&$('f3').files[0])};
+$('f2').onchange=ready;$('f3').onchange=ready;
+$('chk').onclick=async()=>{
+  const out=$('out2');show(out,'Kontrollerer...');
+  const h=await sha(await $('f2').files[0].arrayBuffer());
+  const o=new Uint8Array(await $('f3').files[0].arrayBuffer());
+  const r=inspect(o,h),pre='Filens hash matcher .ots-filen ('+hex(h).slice(0,16)+'...). ';
+  const T={ugyldig:['Ikke en gyldig .ots-fil.','bad'],ukendt:['Ukendt version eller hashtype (forventer SHA-256).','bad'],
+    'matcher ikke':['Filens hash matcher IKKE .ots-filen. Filen er ændret, eller det er en anden fil.','bad'],
+    bitcoin:[pre+'Filen indeholder en Bitcoin-attestation for blok nr. '+r.n+'. Bekræft blokken på opentimestamps.org eller med ots verify.','ok'],
+    'foreløbig':[pre+'Tidsstemplet er endnu kun foreløbigt (afventer Bitcoin). Opgradér det på opentimestamps.org, før det sendes videre.',''],
+    'ingen attestation':[pre+'Ingen kendt attestation fundet.','']};
+  show(out,...T[r.s]);
+};
+
+/* ---- Kontrol af mappe ---- */
+let stop3=false;
+$('stop3').onclick=()=>{stop3=true};
+const say3=t=>{$('log3').textContent+=t+'\n';$('log3').scrollTop=$('log3').scrollHeight};
+$('fv').onchange=async e=>{
+  const fl=[...e.target.files];if(!fl.length)return;
+  stop3=false;$('log3').textContent='';$('out3').innerHTML='';$('fv').disabled=true;$('stop3').disabled=false;
+  const map=new Map(fl.map(f=>[f.webkitRelativePath||f.name,f]));
+  const pairs=[],noOts=[],orphan=[];
+  for(const p of map.keys()){
+    if(/\.ots$/i.test(p)){if(!/(^|\/)_foreløbige\//.test(p)&&!map.has(p.slice(0,-4)))orphan.push(p);continue}
+    if(map.has(p+'.ots'))pairs.push(p);else if(!SKIPN.test(p))noOts.push(p);
+  }
+  const rows=[],cnt={bitcoin:0,'foreløbig':0,'matcher ikke':0,other:0,skip:0};let i=0;
+  for(const p of pairs){
+    if(stop3){say3('Stoppet af brugeren.');break}
+    i++;$('prog3').textContent='Kontrollerer fil '+i+' af '+pairs.length+': '+p;
+    try{
+      const f=map.get(p);
+      if(f.size>MAXB){cnt.skip++;rows.push([p,'sprunget over','','over 1 GB']);say3('Sprunget over (over 1 GB): '+p);continue}
+      const h=await sha(await f.arrayBuffer());
+      const r=inspect(new Uint8Array(await map.get(p+'.ots').arrayBuffer()),h);
+      if(r.s in cnt)cnt[r.s]++;else cnt.other++;
+      rows.push([p,r.s,r.n||'','']);
+      say3((r.s==='bitcoin'?'OK (Bitcoin, blok '+r.n+'): ':r.s==='foreløbig'?'FORELØBIG: ':'FEJL ('+r.s+'): ')+p);
+    }catch(err){cnt.other++;rows.push([p,'fejl','',err.message]);say3('FEJL: '+p+' ('+err.message+')')}
+  }
+  noOts.forEach(p=>{rows.push([p,'mangler .ots','','']);say3('Mangler .ots: '+p)});
+  orphan.forEach(p=>{rows.push([p,'.ots uden original','','']);say3('.ots uden original: '+p)});
+  $('prog3').textContent='';
+  show($('out3'),'Kontrolleret '+(i)+' af '+pairs.length+' filer med .ots: '+cnt.bitcoin+' med Bitcoin-attestation, '+cnt['foreløbig']+' foreløbige, '+cnt['matcher ikke']+' matcher ikke, '+(cnt.other+cnt.skip)+' ugyldige, fejlede eller sprunget over. Filer uden .ots: '+noOts.length+'. .ots uden original: '+orphan.length+'. Attestationerne er ikke bekræftet mod Bitcoin her. Det sker på opentimestamps.org eller med ots verify.',cnt['matcher ikke']+cnt.other?'bad':'ok');
+  const a=document.createElement('a');a.className='btn';a.textContent='Hent kontrollog (CSV)';
+  a.href=URL.createObjectURL(new Blob([csv3(rows)],{type:'text/csv'}));a.download='kontrol-log-'+tsn()+'.csv';
+  $('out3').appendChild(a);
+  $('fv').disabled=false;$('stop3').disabled=true;$('fv').value='';
+};
+const csv3=rs=>'\ufeff'+['sti;status;blok;bemærkning',...rs.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';'))].join('\r\n');
+
+/*UPG*/
+const BTCT='0588960d73d71901',PENDT='83dfe30d2ef90c8e';
+const HOSTS=['alice.btc.calendar.opentimestamps.org','bob.btc.calendar.opentimestamps.org','finney.calendar.eternitywall.com','btc.calendar.catallaxy.com'];
+const rdVar=(o,p)=>{let n=0,s=1;for(;;){const b=o[p++];if(b===undefined)throw new Error('uventet slut');n+=(b&127)*s;s*=128;if(!(b&128))break}return [n,p]};
+function parseTS(o,p,atts,d=0){
+  if(d>3000)throw new Error('for dyb kvittering');
+  for(;;){
+    let t=o[p++];if(t===undefined)throw new Error('uventet slut');
+    const more=t===0xff;if(more)t=o[p++];
+    if(t===0x00){const tag=hex(o.slice(p,p+8));p+=8;const [n,q]=rdVar(o,p);atts.push({tag,data:o.slice(q,q+n)});p=q+n}
+    else{
+      if(t===0xf0||t===0xf1){const [n,q]=rdVar(o,p);p=q+n}
+      else if(![0x02,0x03,0x08,0x67,0xf2,0xf3].includes(t))throw new Error('ukendt operation '+t);
+      p=parseTS(o,p,atts,d+1);
+    }
+    if(!more)return p;
+  }
+}
+/* Finder den afventende attestation i en lineær kvittering og beregner beskeden (commitment) dér */
+async function chain(o){
+  let p=65,msg=o.slice(33,65);
+  for(;;){
+    const t=o[p];if(t===undefined)throw new Error('uventet slut');
+    if(t===0xff)throw new Error('forgrenet kvittering (brug opentimestamps.org)');
+    if(t===0x00){
+      const tag=hex(o.slice(p+1,p+9)),[n,q]=rdVar(o,p+9),data=o.slice(q,q+n);
+      if(tag===BTCT)return {btc:true};
+      if(tag!==PENDT)throw new Error('ukendt attestation');
+      if(q+n!==o.length)throw new Error('flere grene i kvitteringen');
+      const [ul,uq]=rdVar(data,0);
+      return {pos:p,msg,uri:new TextDecoder().decode(data.slice(uq,uq+ul))};
+    }
+    p++;
+    if(t===0x08)msg=await sha(msg);
+    else if(t===0xf0||t===0xf1){const [n,q]=rdVar(o,p),a=o.slice(q,q+n);p=q+n;msg=t===0xf0?cat(msg,a):cat(a,msg)}
+    else throw new Error('ukendt operation '+t);
+  }
+}
+async function upgradeOts(old){
+  const c=await chain(old);
+  if(c.btc)return {state:'already'};
+  const u=new URL(c.uri);
+  if(u.protocol!=='https:'||!HOSTS.includes(u.hostname))throw new Error('ukendt kalenderserver: '+u.hostname);
+  const url=u.origin+'/timestamp/'+hex(c.msg),ac=new AbortController(),t=setTimeout(()=>ac.abort(),20000);
+  let r;
+  try{r=await fetch(url,{headers:{'Accept':'application/vnd.opentimestamps.v1'},signal:ac.signal})}
+  catch(e){
+    /* Browseren må ikke læse svaret (fx 404 uden CORS-tilladelse). Tjek, om serveren overhovedet svarer. */
+    const ac2=new AbortController(),t2=setTimeout(()=>ac2.abort(),10000);
+    try{await fetch(url,{mode:'no-cors',signal:ac2.signal})}catch(e2){throw new Error('ingen forbindelse til kalenderserveren')}finally{clearTimeout(t2)}
+    return {state:'pending',presumed:true};
+  }finally{clearTimeout(t)}
+  if(r.status===404)return {state:'pending'};
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const nu=cat(old.slice(0,c.pos),new Uint8Array(await r.arrayBuffer()));
+  const atts=[];
+  if(parseTS(nu,65,atts)!==nu.length)throw new Error('svaret kunne ikke indpasses');
+  const bt=atts.filter(a=>a.tag===BTCT);
+  if(!bt.length)return {state:'pending'};
+  if(nu.length<=old.length)throw new Error('den nye fil er ikke større end den foreløbige');
+  return {state:'done',bytes:nu,block:rdVar(bt[0].data,0)[0]};
+}
+const exists=async(d,n)=>{try{await d.getFileHandle(n);return true}catch(e){return false}};
+const dirExists=async(d,n)=>{try{await d.getDirectoryHandle(n);return true}catch(e){return false}};
+const readB=async(d,n)=>new Uint8Array(await(await(await d.getFileHandle(n)).getFile()).arrayBuffer());
+async function writeNew(d,n,b){
+  if(await exists(d,n))throw new Error('findes allerede: '+n);
+  const w=await(await d.getFileHandle(n,{create:true})).createWritable();await w.write(b);await w.close();
+}
+async function uniq(d,n){
+  if(!await exists(d,n))return n;
+  const k=n.lastIndexOf('.'),b=n.slice(0,k),e=n.slice(k);
+  for(let i=2;i<1000;i++){if(!await exists(d,b+'.'+i+e))return b+'.'+i+e}
+  throw new Error('intet ledigt filnavn');
+}
+/* Flytter en eksisterende foreløbig fil til _foreløbige (bekræftet kopi) og skriver den nye. Overskriver aldrig. */
+async function replaceOts(dir,name,nb){
+  let old=null;
+  if(await exists(dir,name)){
+    old=await readB(dir,name);
+    const ar=await dir.getDirectoryHandle('_foreløbige',{create:true}),an=await uniq(ar,name);
+    await writeNew(ar,an,old);
+    if(hex(await readB(ar,an))!==hex(old))throw new Error('sikkerhedskopien kunne ikke bekræftes');
+    await dir.removeEntry(name);
+  }
+  try{await writeNew(dir,name,nb)}catch(e){if(old)await writeNew(dir,name,old);throw e}
+}
+/*ENDUPG*/
+async function collect(d,p,out){
+  const names=new Set(),subs=[];
+  for await(const [nm,h] of d.entries()){if(h.kind==='directory'){if(nm!=='_foreløbige')subs.push([nm,h])}else names.add(nm)}
+  for(const nm of names){if(!/\.ots$/i.test(nm)&&names.has(nm+'.ots'))out.push({dir:d,name:nm,path:p+nm})}
+  for(const [nm,h] of subs)await collect(h,p+nm+'/',out);
+}
+async function dirAt(root,path){let d=root;for(const s of path.split('/').slice(0,-1))d=await d.getDirectoryHandle(s);return d}
+/* Sørger for, at kopimappen har en identisk original og den opgraderede .ots. Overskriver aldrig. */
+async function syncCopy(it,wb,h,dry,wf){
+  const mk=$('cpOrig').checked;let pre='',cd=copyDir;
+  try{
+    const parts=it.path.split('/').slice(0,-1);
+    for(const s of parts){
+      try{cd=await cd.getDirectoryHandle(s)}
+      catch(e){
+        if(!mk)return 'undermappen '+s+' findes ikke i kopimappen';
+        if(dry)return 'ville oprette undermappen '+s+', kopiere originalen og skrive .ots';
+        cd=await cd.getDirectoryHandle(s,{create:true});pre='undermappe oprettet, ';
+      }
+    }
+    let cf;
+    try{cf=await(await cd.getFileHandle(it.name)).getFile()}
+    catch(e){
+      if(!mk)return 'filen findes ikke i kopimappen (sæt flueben ved at kopiere manglende originaler, eller læg originalerne direkte i kopimappen)';
+      if(dry)return 'ville kopiere originalen og skrive .ots i kopimappen';
+      await writeNew(cd,it.name,wf);cf=await(await cd.getFileHandle(it.name)).getFile();pre+='original kopieret, ';
+    }
+    if(hex(await sha(await cf.arrayBuffer()))!==hex(h))return pre+'kopien af originalen har andet indhold, ingen .ots skrevet';
+    const nm=it.name+'.ots';
+    if(await exists(cd,nm)){
+      const cb=await readB(cd,nm);
+      if(hex(cb)===hex(wb))return pre+'kopimappen er ajour';
+      let bt=false;try{bt=(await chain(cb)).btc===true}catch(e){}
+      if(bt)return pre+'kopimappen har en anden Bitcoin-.ots, uændret';
+    }
+    if(dry)return 'ville skrive i kopimappen';
+    await replaceOts(cd,nm,wb);return pre+'.ots skrevet i kopimappen';
+  }catch(e){return pre+'kopimappe: '+err2txt(e)}
+}
+const csv4=rs=>'\ufeff'+['sti;status;blok;størrelse før og efter;kopimappe;bemærkning',...rs.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';'))].join('\r\n');
+let workDir=null,copyDir=null,stop4=false;
+if(!window.showDirectoryPicker)$('c4').style.display='none';
+$('wBtn').onclick=async()=>{try{workDir=await showDirectoryPicker({mode:'readwrite'});$('wName').textContent=workDir.name;$('upBtn').disabled=false}catch(e){}};
+$('cBtn').onclick=async()=>{try{copyDir=await showDirectoryPicker({mode:'readwrite'});$('cName').textContent=copyDir.name}catch(e){}};
+$('stop4').onclick=()=>{stop4=true};
+$('upBtn').onclick=async()=>{
+  stop4=false;const dry=$('dry').checked;$('log4').textContent='';$('out4').innerHTML='';
+  ['wBtn','cBtn','upBtn'].forEach(i=>$(i).disabled=true);$('stop4').disabled=false;
+  const say=t=>{$('log4').textContent+=t+'\n';$('log4').scrollTop=$('log4').scrollHeight};
+  const rows=[],cnt={done:0,pend:0,already:0,bad:0},items=[];let i=0;
+  try{await collect(workDir,'',items)}catch(e){say('Kunne ikke læse mappen: '+e.message)}
+  for(const it of items){
+    if(stop4){say('Stoppet af brugeren.');break}
+    i++;$('prog4').textContent='Fil '+i+' af '+items.length+': '+it.path;
+    let row=[it.path,'','','','',''];
+    try{
+      const old=await readB(it.dir,it.name+'.ots');
+      const wf=await(await it.dir.getFileHandle(it.name)).getFile();
+      if(wf.size>MAXB)throw new Error('over 1 GB');
+      const h=await sha(await wf.arrayBuffer());
+      if(hex(old.slice(33,65))!==hex(h))throw new Error('originalen matcher ikke .ots-filen');
+      const r=await upgradeOts(old);
+      if(r.state==='already'){cnt.already++;const cm=copyDir?await syncCopy(it,old,h,dry,wf):'';row=[it.path,'allerede opgraderet','','',cm,''];say('Allerede opgraderet: '+it.path+(cm?' ['+cm+']':''))}
+      else if(r.state==='pending'){cnt.pend++;const pz=r.presumed?' (formodet: serveren svarer, men browseren må ikke læse svaret)':'';row[1]='stadig foreløbig'+(r.presumed?' (formodet)':'');say('Stadig foreløbig'+pz+': '+it.path)}
+      else{
+        if(!dry)await replaceOts(it.dir,it.name+'.ots',r.bytes);
+        const cm=copyDir?await syncCopy(it,r.bytes,h,dry,wf):'';
+        cnt.done++;row=[it.path,dry?'ville opgradere':'opgraderet',r.block,old.length+' til '+r.bytes.length,cm,''];
+        say((dry?'VILLE OPGRADERE':'OPGRADERET')+' (blok '+r.block+'): '+it.path+(cm?' ['+cm+']':''));
+      }
+    }catch(e){cnt.bad++;row[1]='afvist eller fejl';row[5]=err2txt(e);say('AFVIST ELLER FEJL: '+it.path+' ('+err2txt(e)+')')}
+    rows.push(row);await sleep(300);
+  }
+  $('prog4').textContent='';
+  show($('out4'),(dry?'Prøvekørsel. ':'')+i+' filer behandlet: '+cnt.done+(dry?' kunne opgraderes':' opgraderet')+', '+cnt.pend+' stadig foreløbige, '+cnt.already+' allerede opgraderet, '+cnt.bad+' afvist eller fejl.'+(cnt.pend?' Nyligt stemplede filer er normalt først klar efter under en time til et døgn.':'')+(dry?' Fjern fluebenet og kør igen for at skrive filerne.':''),cnt.bad?'bad':'ok');
+  if(rows.length){
+    const a=document.createElement('a');a.className='btn';a.textContent='Hent log (CSV)';
+    a.href=URL.createObjectURL(new Blob([csv4(rows)],{type:'text/csv'}));a.download='opgradering-log-'+tsn()+'.csv';$('out4').appendChild(a);
+    if(!dry){try{await writeNew(workDir,await uniq(workDir,'opgradering-log-'+tsn()+'.csv'),new TextEncoder().encode(csv4(rows)))}catch(e){say('Kunne ikke gemme log i mappen: '+e.message)}}
+  }
+  ['wBtn','cBtn','upBtn'].forEach(i=>$(i).disabled=false);$('stop4').disabled=true;
+};
+
+/*PKG*/
+async function walkTS(o,p,msg,out){
+  for(;;){
+    let t=o[p++];if(t===undefined)throw new Error('uventet slut');
+    const more=t===0xff;if(more)t=o[p++];
+    if(t===0x00){const tag=hex(o.slice(p,p+8));p+=8;const [n,q]=rdVar(o,p);out.push({tag,data:o.slice(q,q+n),msg});p=q+n}
+    else{
+      let m2;
+      if(t===0xf0||t===0xf1){const [n,q]=rdVar(o,p),a=o.slice(q,q+n);p=q+n;m2=t===0xf0?cat(msg,a):cat(a,msg)}
+      else if(t===0x08)m2=await sha(msg);
+      else throw new Error('kan ikke beregne operation '+t);
+      p=await walkTS(o,p,m2,out);
+    }
+    if(!more)return p;
+  }
+}
+const EXPL=[['mempool.space','https://mempool.space/api'],['blockstream.info','https://blockstream.info/api']];
+const blkCache=new Map();
+const lkErr=e=>e.name==='AbortError'?'tidsgrænse overskredet (15 s)':err2txt(e);
+async function lookup(base,ht){
+  const get=async u=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);
+    try{const r=await fetch(u,{signal:ac.signal});if(!r.ok)throw new Error('HTTP '+r.status);return r}finally{clearTimeout(t)}};
+  const hash=(await(await get(base+'/block-height/'+ht)).text()).trim();
+  if(!/^[0-9a-f]{64}$/.test(hash))throw new Error('uventet svar om blokhash');
+  const j=await(await get(base+'/block/'+hash)).json();
+  if(j.height!==ht||!/^[0-9a-f]{64}$/.test(j.merkle_root||''))throw new Error('uventet blokdata');
+  return {hash,time:j.timestamp,mr:j.merkle_root};
+}
+async function getBlock(ht){
+  if(blkCache.has(ht))return blkCache.get(ht);
+  const errs=[];
+  for(const [nm,base] of EXPL){
+    try{const b=await lookup(base,ht);b.src=nm;blkCache.set(ht,b);return b}
+    catch(e){errs.push(nm+': '+lkErr(e))}
+  }
+  throw new Error(errs.join('; '));
+}
+const mrCheck=(msg,mr)=>hex(msg)===mr?'direkte':hex(msg.slice().reverse())===mr?'omvendt':null;
+const fmtT=ts=>({utc:new Date(ts*1000).toISOString().replace('T',' ').slice(0,19)+' UTC',dk:new Date(ts*1000).toLocaleString('da-DK',{timeZone:'Europe/Copenhagen'})});
+function bevisTxt(i){
+  const L=['BEVIS FOR TIDSSTEMPLING','English: The file named below existed no later than the Bitcoin block time stated here. Verify at opentimestamps.org with the .ots file and the original file.','',
+    'Fil: '+i.name,'Størrelse: '+i.size+' bytes','SHA-256: '+i.hash];
+  if(i.stamp)L.push('Tidsstempling oprettet (programmet): '+i.stamp.time+' via '+i.stamp.cal);
+  if(i.gap)L.push('Tidsforløb: '+i.gap);
+  L.push('Bitcoin-blok: '+i.height);
+  if(i.blk){const t=fmtT(i.blk.time);L.push('Blokkens hash: '+i.blk.hash,'Blokkens tid (UTC): '+t.utc,'Blokkens tid (dansk tid): '+t.dk)}else L.push('Blokkens tid: ikke slået op');
+  L.push('Kontrol mod blokken: '+i.chk,'Pakke oprettet: '+new Date().toISOString(),'',
+    'Sådan kontrollerer du:','1. Gå til opentimestamps.org.',
+    '2. Under Stamp & Verify vælges først filen med endelsen .ots og derefter originalfilen. Filnavnene må gerne være ændret. Kun filens indhold tæller.',
+    '3. Der skal stå: Bitcoin block '+i.height+' attests existence as of ...','',
+    'Hvad beviset viser: Filen fandtes senest på blokkens tidspunkt og er uændret siden. Blokkens tid sættes af minerne og er kun nogenlunde præcis (timer, ikke minutter).',
+    'Hvad beviset ikke viser: At indholdet er ægte, eller hvem der har skabt det.');
+  return '\ufeff'+L.join('\r\n')+'\r\n';
+}
+function parseStampLog(txt){
+  const m=new Map();
+  for(const ln of txt.replace(/^\ufeff/,'').split(/\r?\n/).slice(1)){
+    const f=[...ln.matchAll(/"((?:[^"]|"")*)"/g)].map(x=>x[1].replace(/""/g,'"'));
+    if(f.length>=5&&f[2])m.set(f[2],{time:f[3],cal:f[4]});
+  }
+  return m;
+}
+async function readStampLogs(dir){
+  const m=new Map();
+  for await(const [nm,h] of dir.entries()){
+    if(h.kind==='file'&&/^tidsstempel-log-.*\.csv$/.test(nm)){
+      try{for(const [k,v] of parseStampLog(await(await h.getFile()).text()))if(!m.has(k)||m.get(k).time>v.time)m.set(k,v)}catch(e){}
+    }
+  }
+  return m;
+}
+async function makePackage(it,pkgRoot,logs,dry,allowNo){
+  const old=await readB(it.dir,it.name+'.ots');
+  const wf=await(await it.dir.getFileHandle(it.name)).getFile();
+  if(wf.size>MAXB)throw new Error('over 1 GB');
+  const h=await sha(await wf.arrayBuffer());
+  if(hex(old.slice(33,65))!==hex(h))throw new Error('originalen matcher ikke .ots-filen');
+  const atts=[];await walkTS(old,65,h,atts);
+  const bt=atts.filter(a=>a.tag===BTCT);
+  if(!bt.length)return {state:'foreløbig'};
+  const height=rdVar(bt[0].data,0)[0];
+  const pn=it.path.replace(/\//g,'__');
+  if(await dirExists(pkgRoot,pn))return {state:'findes',height,blk:null,chk:'',pn,gap:''};
+  let blk=null,chk='ikke udført',gap='';
+  try{
+    blk=await getBlock(height);
+    const m=mrCheck(bt[0].msg,blk.mr);
+    if(!m){const fe=new Error('beviset passer ikke til blokken (merkle root matcher ikke)');fe.fatal=true;throw fe}
+    chk='merkle root matcher blokken ('+m+' rækkefølge, kilde: '+blk.src+')';
+    const st=logs.get(hex(h));
+    if(st){
+      const mins=Math.round((blk.time*1000-Date.parse(st.time))/60000);
+      if(mins<-120){const fe=new Error('blokken er fundet '+(-mins)+' minutter FØR tidsstemplingen, så beviset kan ikke høre til denne stempling');fe.fatal=true;throw fe}
+      gap=mins>=0?'blokken er fundet '+Math.floor(mins/60)+' timer og '+(mins%60)+' minutter efter tidsstemplingen':'blokkens tid ligger '+(-mins)+' minutter før tidsstemplingen (inden for tolerancen for blokkens tidsstempel)';
+    }
+  }catch(e){
+    if(e.fatal)throw e;
+    blk=null;chk='ikke udført: '+err2txt(e);
+  }
+  if(!blk&&!allowNo)return {state:'opslag',chk};
+  if(dry)return {state:'ville',height,blk,chk,pn,gap};
+  const pk=await pkgRoot.getDirectoryHandle(pn,{create:true});
+  await writeNew(pk,it.name,wf);
+  const cf=await(await pk.getFileHandle(it.name)).getFile();
+  if(hex(await sha(await cf.arrayBuffer()))!==hex(h))throw new Error('kopien af originalen kunne ikke bekræftes (pakken er ufuldstændig: '+pn+')');
+  await writeNew(pk,it.name+'.ots',old);
+  await writeNew(pk,'BEVIS.txt',new TextEncoder().encode(bevisTxt({name:it.name,size:wf.size,hash:hex(h),stamp:logs.get(hex(h)),height,blk,chk,gap})));
+  return {state:'oprettet',height,blk,chk,pn,gap};
+}
+/*ENDPKG*/
+const csv5=rs=>'\ufeff'+['sti;status;blok;blokkens tid (UTC);kontrol mod blok;pakkemappe;bemærkning',...rs.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';'))].join('\r\n');
+let pwDir=null,ppDir=null,stop5=false;
+if(!window.showDirectoryPicker)$('c5').style.display='none';
+const rdy5=()=>{$('pkBtn').disabled=!(pwDir&&ppDir)};
+$('pwBtn').onclick=async()=>{try{pwDir=await showDirectoryPicker({mode:'read'});$('pwName').textContent=pwDir.name;rdy5()}catch(e){}};
+$('ppBtn').onclick=async()=>{try{ppDir=await showDirectoryPicker({mode:'readwrite'});$('ppName').textContent=ppDir.name;rdy5()}catch(e){}};
+$('lkBtn').onclick=async()=>{
+  show($('out5'),'Tester blokopslag (blok 977673)...');const res=[];
+  for(const [nm,base] of EXPL){
+    const t0=performance.now();
+    try{const b=await lookup(base,977673);res.push(nm+': OK, blokken fundet '+fmtT(b.time).dk+' ('+Math.round(performance.now()-t0)+' ms)')}
+    catch(e){res.push(nm+': FEJL, '+lkErr(e)+' ('+Math.round(performance.now()-t0)+' ms)')}
+  }
+  show($('out5'),res.join(' | '),res.some(x=>/: OK/.test(x))?'ok':'bad');
+};
+$('stop5').onclick=()=>{stop5=true};
+$('pkBtn').onclick=async()=>{
+  stop5=false;const dry=$('dry5').checked;$('log5').textContent='';$('out5').innerHTML='';
+  const say=t=>{$('log5').textContent+=t+'\n';$('log5').scrollTop=$('log5').scrollHeight};
+  try{if(await pwDir.isSameEntry(ppDir)){show($('out5'),'Pakkemappen skal være en anden mappe end arbejdsmappen.','bad');return}}catch(e){}
+  ['pwBtn','ppBtn','pkBtn','lkBtn'].forEach(i=>$(i).disabled=true);$('stop5').disabled=false;
+  const rows=[],cnt={ok:0,pend:0,ex:0,bad:0,lk:0},items=[];let i=0;
+  let logs=new Map();try{logs=await readStampLogs(pwDir)}catch(e){}
+  try{await collect(pwDir,'',items)}catch(e){say('Kunne ikke læse mappen: '+e.message)}
+  for(const it of items){
+    if(stop5){say('Stoppet af brugeren.');break}
+    i++;$('prog5').textContent='Fil '+i+' af '+items.length+': '+it.path;
+    let row=[it.path,'','','','','',''];
+    try{
+      const r=await makePackage(it,ppDir,logs,dry,$('noLk').checked);
+      if(r.state==='foreløbig'){cnt.pend++;row[1]='stadig foreløbig';say('Stadig foreløbig (ingen pakke): '+it.path)}
+      else if(r.state==='opslag'){cnt.lk++;row[1]='blokopslag mislykkedes, ingen pakke';row[6]=r.chk;say('BLOKOPSLAG MISLYKKEDES (ingen pakke): '+it.path+' ('+r.chk+')')}
+      else if(r.state==='findes'){cnt.ex++;row=[it.path,'pakke findes allerede',r.height,r.blk?fmtT(r.blk.time).utc:'',r.chk,r.pn,r.gap||''];say('Pakke findes allerede: '+r.pn)}
+      else{cnt.ok++;const tt=r.blk?fmtT(r.blk.time).utc:'';
+        row=[it.path,dry?'ville oprette pakke':'pakke oprettet',r.height,tt,r.chk,r.pn,r.gap||''];
+        say((dry?'VILLE OPRETTE: ':'OPRETTET: ')+r.pn+' (blok '+r.height+(tt?', '+tt:'')+'; '+r.chk+')')}
+    }catch(e){cnt.bad++;row[1]='afvist eller fejl';row[6]=err2txt(e);say('AFVIST ELLER FEJL: '+it.path+' ('+err2txt(e)+')')}
+    rows.push(row);await sleep(200);
+  }
+  $('prog5').textContent='';
+  show($('out5'),(dry?'Prøvekørsel. ':'')+i+' filer behandlet: '+cnt.ok+(dry?' kunne få en pakke':' pakker oprettet')+', '+cnt.ex+' fandtes allerede, '+cnt.pend+' stadig foreløbige, '+cnt.lk+' uden blokopslag (ingen pakke), '+cnt.bad+' afvist eller fejl.'+(dry?' Fjern fluebenet og kør igen for at oprette pakkerne.':''),cnt.bad?'bad':'ok');
+  if(rows.length){
+    const a=document.createElement('a');a.className='btn';a.textContent='Hent log (CSV)';
+    a.href=URL.createObjectURL(new Blob([csv5(rows)],{type:'text/csv'}));a.download='pakke-log-'+tsn()+'.csv';$('out5').appendChild(a);
+    if(!dry){try{await writeNew(ppDir,await uniq(ppDir,'pakke-log-'+tsn()+'.csv'),new TextEncoder().encode(csv5(rows)))}catch(e){say('Kunne ikke gemme log: '+e.message)}}
+  }
+  ['pwBtn','ppBtn','pkBtn','lkBtn'].forEach(i=>$(i).disabled=false);$('stop5').disabled=true;
+};
+/* ---- Afsnit 6: copyright i HEIC-kopier ---- */
+(function(){
 "use strict";
 const TE = new TextEncoder(), TD = new TextDecoder("utf-8");
 const r16 = (b, o, le) => le ? (b[o] | (b[o+1] << 8)) : ((b[o] << 8) | b[o+1]);
@@ -235,88 +841,96 @@ async function sha256hex(u8) {
   const h = new Uint8Array(await c.subtle.digest("SHA-256", u8)); return Array.from(h).map(x => x.toString(16).padStart(2, "0")).join("");
 }
 function fmtGps(g) { return g && g.lat != null ? Math.abs(g.lat).toFixed(5).replace(".", ",") + (g.lat >= 0 ? " N, " : " S, ") + Math.abs(g.lon).toFixed(5).replace(".", ",") + (g.lon >= 0 ? " E" : " W") : (g ? "findes, men kunne ikke læses" : "nej"); }
-const CORE = { parseHeic, analyze, copyrightText, addCopyright, verifyOutput, sha256hex, fmtGps };
-// ==== KERNE SLUT
-// ==== BRUGERFLADE
-const $ = id => document.getElementById(id);
-const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
-let files = [], dirHandle = null, logRows = [];
-const nl = new Intl.NumberFormat("da-DK");
-function say(msg) { const l = $("log"); l.textContent += msg + "\n"; l.scrollTop = l.scrollHeight; }
-function opts() { return { text: $("tekst").value, ascii: $("ascii").checked }; }
-function saveOpts() { LS.set("fotoCopyright.tekst", $("tekst").value); LS.set("fotoCopyright.ascii", $("ascii").checked ? "1" : "0"); }
-function preview() {
-  const o = opts(), f = files.find(x => x.a && x.a.dto);
-  const a = f ? f.a : { dto: "2000:01:01 00:00:00", off: "+00:00", sub: null };
-  const t = CORE.copyrightText(o.text || "Min tekst", a, new Date(), o.ascii);
-  $("forhaand").textContent = (f ? "Eksempel for " + f.name + ": " : "Eksempel: ") + (t.text || t.error);
-  updateButtons();
-}
-function updateButtons() { $("skriv").disabled = !(files.some(f => f.a && f.a.structOk) && $("tekst").value.trim().length > 0); $("csv").disabled = logRows.length === 0; }
-async function readFiles(list) {
-  files = []; $("log").textContent = ""; logRows = []; const tb = $("tbl").querySelector("tbody"); tb.textContent = "";
-  for (const file of list) {
-    const row = { file, name: file.name, size: file.size, a: null, err: null, tr: document.createElement("tr") };
-    try { row.buf = new Uint8Array(await file.arrayBuffer()); row.a = CORE.analyze(row.buf); } catch (e) { row.err = e.message; }
-    files.push(row);
+const CP = { parseHeic, analyze, copyrightText, addCopyright, verifyOutput, sha256hex, fmtGps };
+
+if(!window.showDirectoryPicker){$('c6').style.display='none';return}
+const LSK={t:'fotoTidsstempel.copyrightTekst',a:'fotoTidsstempel.copyrightAscii'};
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let inDir=null,outDir=null,stop6=false,found=[],skipped=[];
+const say6=t=>{$('cpLog').textContent+=t+'\n';$('cpLog').scrollTop=$('cpLog').scrollHeight};
+const csv6=rs=>'\ufeff'+['sti;status;kopi;sha256 original;sha256 kopi;copyright-tekst;timer siden eksponering;gps;bemærkning',...rs.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';'))].join('\r\n')+'\r\n';
+const fmtD=s=>s?s.replace(/^(\d{4}):(\d\d):(\d\d)/,'$3.$2.$1'):'mangler';
+const ready6=()=>{$('cpGo').disabled=!(inDir&&outDir&&found.length&&$('cpTekst').value.trim())};
+const saveOpts=()=>{ls.set(LSK.t,$('cpTekst').value);ls.set(LSK.a,$('cpAscii').checked?'1':'0')};
+const nowPreview=()=>{const n=new Date();$('cpForh').textContent='Eksempel på format: '+($('cpAscii').checked?'(c)':'\u00A9')+' '+($('cpTekst').value.trim()||'Min tekst')+' '+pad(n.getDate())+'.'+pad(n.getMonth()+1)+'.'+n.getFullYear()+' '+pad(n.getHours())+':'+pad(n.getMinutes())+' [timer siden eksponering] timer';ready6()};
+$('cpTekst').value=ls.get(LSK.t,'');$('cpAscii').checked=ls.get(LSK.a,'0')==='1';
+$('cpTekst').oninput=()=>{saveOpts();nowPreview()};$('cpAscii').onchange=()=>{saveOpts();nowPreview()};
+$('cpGlem').onclick=()=>{ls.del(LSK.t);$('cpTekst').value='';nowPreview()};
+async function scan(dir,path,out,skip){
+  for await(const [nm,h] of dir.entries()){
+    if(h.kind==='directory'){if(nm!=='_foreløbige')await scan(h,path+nm+'/',out,skip)}
+    else if(/\.(heic|heif)$/i.test(nm)){if(/_med_copyright/i.test(nm))skip.push('tidligere copyright-kopi');else out.push({dir,name:nm,path:path+nm})}
+    else skip.push((nm.match(/\.[^.]+$/)||['(uden endelse)'])[0].toLowerCase());
   }
-  files.forEach(drawRow); preview();
 }
-function cell(tr, t, cls) { const td = document.createElement("td"); td.textContent = t; if (cls) td.className = cls; tr.appendChild(td); return td; }
-function drawRow(r) {
-  const tr = r.tr; tr.textContent = ""; $("tbl").querySelector("tbody").appendChild(tr); const a = r.a;
-  cell(tr, r.name); cell(tr, nl.format(r.size) + " bytes");
-  if (r.err || !a) { cell(tr, "-"); cell(tr, "-"); cell(tr, "-"); cell(tr, "-"); cell(tr, r.err || "Kunne ikke læses", "bad"); return; }
-  cell(tr, a.dto ? a.dto.replace(/^(\d{4}):(\d\d):(\d\d)/, "$3.$2.$1") + (a.off ? " (" + a.off + ")" : " (ingen tidszone)") : "mangler");
-  const t = CORE.copyrightText("x", a, new Date(), false); cell(tr, t.error ? "-" : t.hours.toFixed(1).replace(".", ",") + " timer");
-  cell(tr, CORE.fmtGps(a.gps)); cell(tr, a.copyright || "(ingen)");
-  cell(tr, a.structOk ? "Klar" : (a.why || "Understøttes ikke"), a.structOk ? "ok" : "bad");
-}
-function csvLine(a) { return a.map(x => '"' + String(x == null ? "" : x).replace(/"/g, '""') + '"').join(";"); }
-async function uniqueName(dir, name) {
-  const m = name.match(/^(.*?)(\.[^.]*)?$/), base = m[1], ext = m[2] || ""; let cand = base + "_med_copyright" + ext, n = 2;
-  const exists = async nm => { try { await dir.getFileHandle(nm); return true; } catch (e) { return e.name !== "NotFoundError"; } };
-  while (await exists(cand)) { cand = base + "_med_copyright_" + n + ext; n++; } return cand;
-}
-async function writeAll() {
-  saveOpts(); const o = opts(); $("skriv").disabled = true; logRows = [];
-  say("Starter. Originalerne røres ikke. Tidspunkt: " + new Date().toLocaleString("da-DK"));
-  let okN = 0, failN = 0;
-  for (const r of files) {
-    const rowTd = r.tr.lastChild; const fail = (m) => { failN++; rowTd.textContent = "Fejl: " + m; rowTd.className = "bad"; say("FEJL: " + r.name + " (" + m + ")"); logRows.push([r.name, "fejl", "", "", "", "", "", "", m]); };
-    if (!r.a || !r.a.structOk) { fail(r.err || (r.a && r.a.why) || "ikke understøttet"); continue; }
-    try {
-      const now = new Date(), t = CORE.copyrightText(o.text, r.a, now, o.ascii); if (t.error) { fail(t.error); continue; }
-      const res = CORE.addCopyright(r.buf, t.text), v = CORE.verifyOutput(r.buf, res.out, t.text);
-      if (!v.ok) { fail("egenkontrol mislykkedes: " + v.notes.join(" ")); continue; }
-      const h0 = await CORE.sha256hex(r.buf), h1 = await CORE.sha256hex(res.out); let saved = "";
-      if (dirHandle) {
-        const nm = await uniqueName(dirHandle, r.name), fh = await dirHandle.getFileHandle(nm, { create: true }), w = await fh.createWritable(); await w.write(res.out); await w.close();
-        const back = new Uint8Array(await (await fh.getFile()).arrayBuffer()); if (await CORE.sha256hex(back) !== h1) { fail("kontrol efter skrivning afveg for " + nm); continue; }
-        saved = nm;
-      } else {
-        const nm = r.name.replace(/(\.[^.]*)?$/, "_med_copyright$1"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([res.out], { type: "image/heic" })); a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); saved = nm + " (hentet)";
-      }
-      okN++; rowTd.textContent = "Skrevet: " + saved; rowTd.className = "ok";
-      say("OK: " + r.name + " -> " + saved + "\n    tekst: " + t.text + (res.replaced ? "  (erstattede eksisterende Copyright)" : "") + "\n    kontrol: " + v.changedBytes + " bytes ændret i den oprindelige del (iloc-felter, mdat-størrelse og nulstillet gammelt Exif-område), " + v.exifBytesChanged + " bytes i Exif-blokken, billeddata, GPS og optagetid uændrede\n    SHA-256 original " + h0 + "\n    SHA-256 kopi     " + h1);
-      logRows.push([r.name, "ok", saved, h0, h1, t.text, t.hours.toFixed(2).replace(".", ","), CORE.fmtGps(r.a.gps), res.replaced ? "erstattede eksisterende Copyright" : ""]);
-    } catch (e) { fail(e.message); }
+$('cpVaelg').onclick=async()=>{
+  let d;try{d=await showDirectoryPicker({mode:'read'})}catch(e){return}
+  inDir=d;$('cpVName').textContent=d.name;found=[];skipped=[];$('cpLog').textContent='';$('cpOut').innerHTML='';$('cpGo').disabled=true;
+  $('cpProg').textContent='Læser mappen...';
+  try{await scan(d,'',found,skipped)}catch(e){say6('Kunne ikke læse mappen: '+e.message)}
+  found.sort((x,y)=>x.path.localeCompare(y.path,'da'));
+  const grp={};skipped.forEach(s=>grp[s]=(grp[s]||0)+1);
+  const sk=Object.keys(grp).sort().map(k=>k+': '+grp[k]).join(', ');
+  say6('Fundet '+found.length+' HEIC-filer.'+(sk?' Andre filer sprunget over: '+sk+'.':''));
+  let i=0;
+  for(const it of found){
+    i++;$('cpProg').textContent='Læser fil '+i+' af '+found.length+': '+it.path;
+    try{
+      const f=await(await it.dir.getFileHandle(it.name)).getFile();
+      if(f.size>MAXB)throw new Error('over 1 GB');
+      const a=CP.analyze(new Uint8Array(await f.arrayBuffer()));
+      const t=CP.copyrightText('x',a,new Date(),false);
+      say6(it.path+' | optaget '+fmtD(a.dto)+(a.dto?(a.off?' ('+a.off+')':' (ingen tidszone)'):'')+(t.error?'':' | '+t.hours.toFixed(1).replace('.',',')+' timer siden')+' | GPS: '+CP.fmtGps(a.gps)+' | nuværende copyright: '+(a.copyright||'(ingen)')+' | '+(a.structOk?'klar':'IKKE KLAR: '+a.why));
+      it.ok=a.structOk;
+    }catch(e){it.ok=false;say6(it.path+' | FEJL: '+err2txt(e))}
+    await sleep(0);
   }
-  say("Færdig: " + okN + " skrevet, " + failN + " fejl."); updateButtons(); $("skriv").disabled = false;
-}
-function downloadCsv() {
-  const head = ["fil", "status", "kopi", "sha256 original", "sha256 kopi", "copyright-tekst", "timer siden eksponering", "gps", "bemaerkning"];
-  const csv = "\ufeff" + [csvLine(head)].concat(logRows.map(csvLine)).join("\r\n") + "\r\n"; const ts = new Date(); const p = n => String(n).padStart(2, "0");
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  a.download = "copyright-log-" + ts.getFullYear() + p(ts.getMonth() + 1) + p(ts.getDate()) + p(ts.getHours()) + p(ts.getMinutes()) + p(ts.getSeconds()) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
-}
-window.addEventListener("DOMContentLoaded", () => {
-  $("tekst").value = LS.get("fotoCopyright.tekst", ""); $("ascii").checked = LS.get("fotoCopyright.ascii", "0") === "1";
-  $("tekst").addEventListener("input", () => { saveOpts(); preview(); }); $("ascii").addEventListener("change", () => { saveOpts(); preview(); });
-  $("glem").addEventListener("click", () => { LS.del("fotoCopyright.tekst"); $("tekst").value = ""; preview(); });
-  $("vaelg").addEventListener("click", () => $("fil").click()); $("fil").addEventListener("change", e => readFiles(Array.from(e.target.files)));
-  if (window.showDirectoryPicker) $("mappe").addEventListener("click", async () => { try { dirHandle = await window.showDirectoryPicker({ mode: "readwrite" }); $("mappenavn").textContent = "Gemmer i: " + dirHandle.name; } catch (e) { if (e.name !== "AbortError") say("Kunne ikke vælge mappe: " + e.message); } });
-  else { $("mappe").disabled = true; $("mappenavn").textContent = "Mappevalg kræver Chrome, Edge eller en anden Chromium-browser. Kopierne hentes i stedet som filer."; }
-  $("skriv").addEventListener("click", writeAll); $("csv").addEventListener("click", downloadCsv); preview();
-});
-</script></body></html>
+  $('cpProg').textContent='';nowPreview();
+};
+$('cpGem').onclick=async()=>{try{outDir=await showDirectoryPicker({mode:'readwrite'});$('cpGName').textContent=outDir.name;ready6()}catch(e){}};
+$('cpStop').onclick=()=>{stop6=true};
+$('cpGo').onclick=async()=>{
+  stop6=false;const dry=$('cpDry').checked,txt=$('cpTekst').value,ascii=$('cpAscii').checked;saveOpts();$('cpOut').innerHTML='';
+  try{if(await inDir.isSameEntry(outDir)){show($('cpOut'),'Gemmemappen skal være en anden mappe end HEIC-mappen.','bad');return}}catch(e){}
+  ['cpVaelg','cpGem','cpGo'].forEach(i=>$(i).disabled=true);$('cpStop').disabled=false;
+  const now=new Date();say6('\n'+(dry?'PRØVEKØRSEL. ':'')+'Starter '+now.toLocaleString('da-DK')+'. Originalerne røres ikke.');
+  const rows=[],cnt={ok:0,bad:0};let i=0;
+  for(const it of found){
+    if(stop6){say6('Stoppet af brugeren.');break}
+    i++;$('cpProg').textContent='Fil '+i+' af '+found.length+': '+it.path;
+    let row=[it.path,'','','','','','','',''];
+    try{
+      const f=await(await it.dir.getFileHandle(it.name)).getFile();
+      if(f.size>MAXB)throw new Error('over 1 GB');
+      const b=new Uint8Array(await f.arrayBuffer()),a=CP.analyze(b);
+      if(!a.structOk)throw new Error(a.why||'ikke understøttet');
+      const t=CP.copyrightText(txt,a,now,ascii);if(t.error)throw new Error(t.error);
+      const res=CP.addCopyright(b,t.text),v=CP.verifyOutput(b,res.out,t.text);
+      if(!v.ok)throw new Error('egenkontrol mislykkedes: '+v.notes.join(' '));
+      const h0=await CP.sha256hex(b),h1=await CP.sha256hex(res.out);let nm='';
+      const base=it.name.replace(/(\.[^.]*)?$/,'_med_copyright$1');
+      if(!dry){
+        nm=await uniq(outDir,base);await writeNew(outDir,nm,res.out);
+        if(await CP.sha256hex(await readB(outDir,nm))!==h1)throw new Error('kontrol efter skrivning afveg for '+nm);
+      }else nm=base;
+      cnt.ok++;
+      say6((dry?'VILLE SKRIVE: ':'SKREVET: ')+it.path+' -> '+nm+'\n    tekst: '+t.text+(res.replaced?'  (erstatter eksisterende Copyright)':'')+'\n    kontrol: billeddata, GPS og optagetid uændrede ('+v.exifBytesChanged+' bytes ændret i Exif-blokken, '+v.changedBytes+' bytes i den oprindelige del: iloc-felter, mdat-størrelse og nulstillet gammelt Exif-område)\n    SHA-256 original '+h0+'\n    SHA-256 kopi     '+h1);
+      row=[it.path,dry?'ville skrive':'skrevet',nm,h0,h1,t.text,t.hours.toFixed(2).replace('.',','),CP.fmtGps(a.gps),res.replaced?'erstatter eksisterende Copyright':''];
+    }catch(e){cnt.bad++;row[1]='afvist eller fejl';row[8]=err2txt(e);say6('AFVIST ELLER FEJL: '+it.path+' ('+err2txt(e)+')')}
+    rows.push(row);await sleep(50);
+  }
+  $('cpProg').textContent='';
+  show($('cpOut'),(dry?'Prøvekørsel. ':'')+i+' filer behandlet: '+cnt.ok+(dry?' kunne skrives':' kopier skrevet')+', '+cnt.bad+' afvist eller fejl.'+(dry?' Fjern fluebenet og kør igen for at skrive kopierne.':''),cnt.bad?'bad':'ok');
+  if(rows.length){
+    const a=document.createElement('a');a.className='btn';a.textContent='Hent log (CSV)';
+    a.href=URL.createObjectURL(new Blob([csv6(rows)],{type:'text/csv'}));a.download='copyright-log-'+tsn()+'.csv';$('cpOut').appendChild(a);
+    if(!dry){try{await writeNew(outDir,await uniq(outDir,'copyright-log-'+tsn()+'.csv'),new TextEncoder().encode(csv6(rows)))}catch(e){say6('Kunne ikke gemme log: '+e.message)}}
+  }
+  ['cpVaelg','cpGem'].forEach(i=>$(i).disabled=false);$('cpStop').disabled=true;ready6();
+};
+nowPreview();
+})();
+
+</script>
+</body>
+</html>
